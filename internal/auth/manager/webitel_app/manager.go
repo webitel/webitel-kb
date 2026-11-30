@@ -35,6 +35,10 @@ func New(conn *grpc.ClientConn) (*Manager, error) {
 }
 
 func (i *Manager) AuthorizeFromContext(ctx context.Context, mainObjClassName string, mainAccessMode auth.AccessMode) (auth.Auther, error) {
+	if hasClientCert(ctx) {
+		return schemaSession(ctx, mainObjClassName, mainAccessMode)
+	}
+
 	var (
 		token []string
 		info  metadata.MD

@@ -26,7 +26,6 @@ func ProvideTLSConfig(cfg *config.Config) (*Config, error) {
 	var (
 		connConfig = cfg.Service.Connection
 		conf       = &Config{}
-		authType   = tls.RequireAndVerifyClientCert
 		err        error
 	)
 
@@ -34,7 +33,8 @@ func ProvideTLSConfig(cfg *config.Config) (*Config, error) {
 		return conf, nil
 	}
 
-	conf.Server, err = Load(connConfig.TLS, authType)
+	// Users come without a client certificate, services with one.
+	conf.Server, err = Load(connConfig.TLS, tls.VerifyClientCertIfGiven)
 	if err != nil {
 		return nil, err
 	}
@@ -48,6 +48,10 @@ func ProvideTLSConfig(cfg *config.Config) (*Config, error) {
 }
 
 func Load(connConfig appconfig.TLS, authType tls.ClientAuthType) (*tls.Config, error) {
+	if connConfig.Cert == "" || connConfig.Key == "" {
+		return nil, nil //nolint:nilnil // nil config means TLS is disabled
+	}
+
 	cert, err := tls.LoadX509KeyPair(connConfig.Cert, connConfig.Key)
 	if err != nil {
 		return nil, err
