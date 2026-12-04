@@ -241,7 +241,7 @@ func ProvideAuthManager(cfg *config.Config, lc fx.Lifecycle) (auth.Manager, erro
 		},
 	})
 
-	return webitel_app.New(conn)
+	return webitel_app.New(conn, cfg.Service.TrustedClients)
 }
 
 // ProvideStorageFiles connects to the Storage service through service
