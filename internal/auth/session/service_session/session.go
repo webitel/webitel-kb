@@ -10,7 +10,6 @@ var _ auth.Auther = (*ServiceSession)(nil)
 // schema of the domain: it reads past the object rules and changes nothing.
 type ServiceSession struct {
 	DomainID         int64
-	SchemaID         int64
 	MainAccess       auth.AccessMode
 	MainObjClassName string
 	UserIP           string

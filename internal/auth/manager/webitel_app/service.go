@@ -2,8 +2,9 @@ package webitel_app
 
 import (
 	"context"
+	"crypto/x509"
+	"slices"
 	"strconv"
-	"strings"
 
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"
@@ -15,14 +16,8 @@ import (
 	"github.com/webitel/webitel-kb/internal/auth/session/service_session"
 )
 
-const (
-	// typeHeader names the kind of a service caller.
-	typeHeader = "x-webitel-type"
-	// schemaHeader carries "{domain_id}.{schema_id}" of a schema caller.
-	schemaHeader = "x-webitel-schema"
-	// typeSchema is the kind of a flow schema caller.
-	typeSchema = "schema"
-)
+// domainHeader carries the domain id a service caller acts in.
+const domainHeader = "x-webitel-domain"
 
 // hasClientCert reports whether the caller presented a client certificate:
 // such a caller is a service, not a user.
@@ -37,52 +32,61 @@ func hasClientCert(ctx context.Context) bool {
 	return ok && len(info.State.PeerCertificates) > 0
 }
 
-// schemaSession builds the session of a flow schema from its headers.
-func schemaSession(ctx context.Context, mainObjClass string, mainAccess auth.AccessMode) (auth.Auther, error) {
-	md, _ := metadata.FromIncomingContext(ctx)
+// verifiedClientCert returns the client certificate TLS verified against the CA.
+func verifiedClientCert(ctx context.Context) *x509.Certificate {
+	p, ok := peer.FromContext(ctx)
+	if !ok || p.AuthInfo == nil {
+		return nil
+	}
 
-	if firstValue(md, typeHeader) != typeSchema {
-		return nil, errors.Unauthenticated(
-			"unsupported service caller type",
-			errors.WithID("auth.webitel_app.service.type"),
+	info, ok := p.AuthInfo.(credentials.TLSInfo)
+	if !ok || len(info.State.VerifiedChains) == 0 || len(info.State.VerifiedChains[0]) == 0 {
+		return nil
+	}
+
+	return info.State.VerifiedChains[0][0]
+}
+
+// trustedCert reports whether the certificate names one of the trusted clients.
+func trustedCert(cert *x509.Certificate, trusted []string) bool {
+	if cert == nil {
+		return false
+	}
+
+	if slices.Contains(trusted, cert.Subject.CommonName) {
+		return true
+	}
+
+	return slices.ContainsFunc(cert.DNSNames, func(name string) bool {
+		return slices.Contains(trusted, name)
+	})
+}
+
+// schemaSession builds the session of a flow schema from its certificate and domain.
+func (i *Manager) schemaSession(ctx context.Context, mainObjClass string, mainAccess auth.AccessMode) (auth.Auther, error) {
+	if !trustedCert(verifiedClientCert(ctx), i.TrustedClients) {
+		return nil, errors.Forbidden(
+			"client certificate is not trusted",
+			errors.WithID("auth.webitel_app.service.client"),
 		)
 	}
 
-	domainID, schemaID, ok := parseSchema(firstValue(md, schemaHeader))
-	if !ok {
+	md, _ := metadata.FromIncomingContext(ctx)
+
+	domainID, err := strconv.ParseInt(firstValue(md, domainHeader), 10, 64)
+	if err != nil || domainID <= 0 {
 		return nil, errors.Unauthenticated(
-			"schema header format: {domain_id}.{schema_id} required",
-			errors.WithID("auth.webitel_app.service.schema"),
+			"domain id in x-webitel-domain required",
+			errors.WithID("auth.webitel_app.service.domain"),
 		)
 	}
 
 	return &service_session.ServiceSession{
 		DomainID:         domainID,
-		SchemaID:         schemaID,
 		MainAccess:       mainAccess,
 		MainObjClassName: mainObjClass,
 		UserIP:           getClientIP(ctx),
 	}, nil
-}
-
-// parseSchema splits "{domain_id}.{schema_id}" into positive ids.
-func parseSchema(raw string) (int64, int64, bool) {
-	domain, schema, found := strings.Cut(raw, ".")
-	if !found {
-		return 0, 0, false
-	}
-
-	domainID, err := strconv.ParseInt(domain, 10, 64)
-	if err != nil || domainID <= 0 {
-		return 0, 0, false
-	}
-
-	schemaID, err := strconv.ParseInt(schema, 10, 64)
-	if err != nil || schemaID <= 0 {
-		return 0, 0, false
-	}
-
-	return domainID, schemaID, true
 }
 
 func firstValue(md metadata.MD, key string) string {

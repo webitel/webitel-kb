@@ -7,6 +7,8 @@ service:
     token: ""
   conn:
     verify_certs: false
+  # Client certificate names (CN or SAN) served as services.
+  trusted_clients: ["webitel-flow-manager-client"]
 
 log:
   level: "info"

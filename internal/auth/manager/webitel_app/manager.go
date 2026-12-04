@@ -28,15 +28,16 @@ type Manager struct {
 	Client     authclient.AuthClient
 	Group      singleflight.Group
 	Connection *grpc.ClientConn
+	TrustedClients []string
 }
 
-func New(conn *grpc.ClientConn) (*Manager, error) {
-	return &Manager{Client: authclient.NewAuthClient(conn), Group: singleflight.Group{}, Connection: conn}, nil
+func New(conn *grpc.ClientConn, trustedClients []string) (*Manager, error) {
+	return &Manager{Client: authclient.NewAuthClient(conn), Group: singleflight.Group{}, Connection: conn, TrustedClients: trustedClients}, nil
 }
 
 func (i *Manager) AuthorizeFromContext(ctx context.Context, mainObjClassName string, mainAccessMode auth.AccessMode) (auth.Auther, error) {
 	if hasClientCert(ctx) {
-		return schemaSession(ctx, mainObjClassName, mainAccessMode)
+		return i.schemaSession(ctx, mainObjClassName, mainAccessMode)
 	}
 
 	var (

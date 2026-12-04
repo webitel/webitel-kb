@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"net"
 	"testing"
 
@@ -18,87 +19,82 @@ import (
 	"github.com/webitel/webitel-kb/internal/auth/session/service_session"
 )
 
-// certPeer returns ctx of a caller with a client certificate.
-func certPeer(ctx context.Context) context.Context {
+// certPeer returns ctx of a caller whose verified client certificate is cert.
+func certPeer(ctx context.Context, cert *x509.Certificate) context.Context {
+	state := tls.ConnectionState{PeerCertificates: []*x509.Certificate{{}}}
+	if cert != nil {
+		state = tls.ConnectionState{
+			PeerCertificates: []*x509.Certificate{cert},
+			VerifiedChains:   [][]*x509.Certificate{{cert}},
+		}
+	}
+
 	return peer.NewContext(ctx, &peer.Peer{
-		Addr: &net.TCPAddr{IP: net.IPv4(10, 0, 0, 7), Port: 5000},
-		AuthInfo: credentials.TLSInfo{
-			State: tls.ConnectionState{PeerCertificates: []*x509.Certificate{{}}},
-		},
+		Addr:     &net.TCPAddr{IP: net.IPv4(10, 0, 0, 7), Port: 5000},
+		AuthInfo: credentials.TLSInfo{State: state},
 	})
 }
 
 func TestAuthorizeFromContextSchema(t *testing.T) {
+	var (
+		flow    = &x509.Certificate{Subject: pkix.Name{CommonName: "webitel-flow-manager-client"}}
+		flowSAN = &x509.Certificate{Subject: pkix.Name{CommonName: "flow"}, DNSNames: []string{"webitel-flow-manager-client"}}
+		other   = &x509.Certificate{Subject: pkix.Name{CommonName: "im-gateway-service-client"}, DNSNames: []string{"im-gateway-service"}}
+		schema  = map[string]string{"x-webitel-domain": "1"}
+	)
+
 	tests := []struct {
 		name    string
+		cert    *x509.Certificate
 		headers map[string]string
 
 		wantCode   codes.Code
 		wantID     string
 		wantDomain int64
-		wantSchema int64
 	}{
+		{name: "trusted by common name", cert: flow, headers: schema, wantDomain: 1},
+		{name: "trusted by alternative name", cert: flowSAN, headers: schema, wantDomain: 1},
 		{
-			name:       "schema caller",
-			headers:    map[string]string{"x-webitel-type": "schema", "x-webitel-schema": "1.36"},
-			wantDomain: 1,
-			wantSchema: 36,
+			name:     "certificate of another service",
+			cert:     other,
+			headers:  schema,
+			wantCode: codes.PermissionDenied,
+			wantID:   "auth.webitel_app.service.client",
 		},
 		{
-			name:     "no type",
-			headers:  map[string]string{"x-webitel-schema": "1.36"},
-			wantCode: codes.Unauthenticated,
-			wantID:   "auth.webitel_app.service.type",
+			name:     "certificate not verified",
+			headers:  schema,
+			wantCode: codes.PermissionDenied,
+			wantID:   "auth.webitel_app.service.client",
 		},
 		{
-			name:     "engine type",
-			headers:  map[string]string{"x-webitel-type": "engine", "x-webitel-schema": "1.36"},
+			name:     "no domain",
+			cert:     flow,
+			headers:  map[string]string{},
 			wantCode: codes.Unauthenticated,
-			wantID:   "auth.webitel_app.service.type",
-		},
-		{
-			name:     "no schema",
-			headers:  map[string]string{"x-webitel-type": "schema"},
-			wantCode: codes.Unauthenticated,
-			wantID:   "auth.webitel_app.service.schema",
-		},
-		{
-			name:     "domain only",
-			headers:  map[string]string{"x-webitel-type": "schema", "x-webitel-schema": "1"},
-			wantCode: codes.Unauthenticated,
-			wantID:   "auth.webitel_app.service.schema",
+			wantID:   "auth.webitel_app.service.domain",
 		},
 		{
 			name:     "zero domain",
-			headers:  map[string]string{"x-webitel-type": "schema", "x-webitel-schema": "0.36"},
+			cert:     flow,
+			headers:  map[string]string{"x-webitel-domain": "0"},
 			wantCode: codes.Unauthenticated,
-			wantID:   "auth.webitel_app.service.schema",
+			wantID:   "auth.webitel_app.service.domain",
 		},
 		{
 			name:     "text domain",
-			headers:  map[string]string{"x-webitel-type": "schema", "x-webitel-schema": "a.36"},
+			cert:     flow,
+			headers:  map[string]string{"x-webitel-domain": "a"},
 			wantCode: codes.Unauthenticated,
-			wantID:   "auth.webitel_app.service.schema",
-		},
-		{
-			name:     "zero schema",
-			headers:  map[string]string{"x-webitel-type": "schema", "x-webitel-schema": "1.0"},
-			wantCode: codes.Unauthenticated,
-			wantID:   "auth.webitel_app.service.schema",
-		},
-		{
-			name:     "text schema",
-			headers:  map[string]string{"x-webitel-type": "schema", "x-webitel-schema": "1.bot"},
-			wantCode: codes.Unauthenticated,
-			wantID:   "auth.webitel_app.service.schema",
+			wantID:   "auth.webitel_app.service.domain",
 		},
 	}
 
-	manager := &Manager{}
+	manager := &Manager{TrustedClients: []string{"webitel-flow-manager-client"}}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := certPeer(metadata.NewIncomingContext(context.Background(), metadata.New(tt.headers)))
+			ctx := certPeer(metadata.NewIncomingContext(context.Background(), metadata.New(tt.headers)), tt.cert)
 
 			got, err := manager.AuthorizeFromContext(ctx, "kb_articles", auth.Read)
 			if tt.wantCode != codes.OK {
@@ -122,9 +118,8 @@ func TestAuthorizeFromContextSchema(t *testing.T) {
 				t.Fatalf("session = %T, want *service_session.ServiceSession", got)
 			}
 
-			if session.DomainID != tt.wantDomain || session.SchemaID != tt.wantSchema {
-				t.Errorf("domain, schema = %d, %d, want %d, %d",
-					session.DomainID, session.SchemaID, tt.wantDomain, tt.wantSchema)
+			if session.DomainID != tt.wantDomain {
+				t.Errorf("domain = %d, want %d", session.DomainID, tt.wantDomain)
 			}
 
 			if session.GetUserIP() != "10.0.0.7" {
