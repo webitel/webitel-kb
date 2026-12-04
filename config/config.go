@@ -24,10 +24,10 @@ type Config struct {
 }
 
 type ServiceConfig struct {
-	Addr       string             `mapstructure:"addr"`
-	Internal   InternalAPIConfig  `mapstructure:"internal"`
-	Connection appconfig.GRPCConn `mapstructure:"conn"`
-	TrustedClients []string `mapstructure:"trusted_clients"`
+	Addr           string             `mapstructure:"addr"`
+	Internal       InternalAPIConfig  `mapstructure:"internal"`
+	Connection     appconfig.GRPCConn `mapstructure:"conn"`
+	TrustedClients []string           `mapstructure:"trusted_clients"`
 }
 
 // InternalAPIConfig gates the service-to-service API for the indexer worker.

@@ -25,9 +25,9 @@ var _ auth.Manager = &Manager{}
 // Manager resolves caller sessions from the webitel-go auth service.
 // Concurrent lookups of the same token are collapsed via singleflight.
 type Manager struct {
-	Client     authclient.AuthClient
-	Group      singleflight.Group
-	Connection *grpc.ClientConn
+	Client         authclient.AuthClient
+	Group          singleflight.Group
+	Connection     *grpc.ClientConn
 	TrustedClients []string
 }
 
