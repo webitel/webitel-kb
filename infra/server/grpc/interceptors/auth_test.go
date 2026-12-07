@@ -10,6 +10,7 @@ import (
 	"github.com/webitel/webitel-go-kit/pkg/errors"
 
 	"github.com/webitel/webitel-kb/internal/auth"
+	"github.com/webitel/webitel-kb/internal/auth/session/service_session"
 	user_session "github.com/webitel/webitel-kb/internal/auth/session/user_session"
 )
 
@@ -102,6 +103,37 @@ func TestUnaryAuthInterceptor(t *testing.T) {
 			wantObjClass:     "kb_models",
 			wantAccess:       auth.Read,
 			wantSessionInCtx: true,
+		},
+		{
+			name:             "service reaches semantic search",
+			fullMethod:       "/webitel.kb.Retrieval/SemanticSearch",
+			manager:          &fakeManager{session: &service_session.ServiceSession{DomainID: 1}},
+			wantCode:         codes.OK,
+			wantHandlerRun:   true,
+			wantAuthorize:    true,
+			wantObjClass:     "kb_articles",
+			wantAccess:       auth.Read,
+			wantSessionInCtx: true,
+		},
+		{
+			name:           "service may not read past semantic search",
+			fullMethod:     "/webitel.kb.Articles/ListArticles",
+			manager:        &fakeManager{session: &service_session.ServiceSession{DomainID: 1}},
+			wantCode:       codes.PermissionDenied,
+			wantHandlerRun: false,
+			wantAuthorize:  true,
+			wantObjClass:   "kb_articles",
+			wantAccess:     auth.Read,
+		},
+		{
+			name:           "service may not change",
+			fullMethod:     "/webitel.kb.Spaces/CreateSpace",
+			manager:        &fakeManager{session: &service_session.ServiceSession{DomainID: 1}},
+			wantCode:       codes.PermissionDenied,
+			wantHandlerRun: false,
+			wantAuthorize:  true,
+			wantObjClass:   "kb_spaces",
+			wantAccess:     auth.Add,
 		},
 	}
 

@@ -24,9 +24,10 @@ type Config struct {
 }
 
 type ServiceConfig struct {
-	Addr       string             `mapstructure:"addr"`
-	Internal   InternalAPIConfig  `mapstructure:"internal"`
-	Connection appconfig.GRPCConn `mapstructure:"conn"`
+	Addr           string             `mapstructure:"addr"`
+	Internal       InternalAPIConfig  `mapstructure:"internal"`
+	Connection     appconfig.GRPCConn `mapstructure:"conn"`
+	TrustedClients []string           `mapstructure:"trusted_clients"`
 }
 
 // InternalAPIConfig gates the service-to-service API for the indexer worker.
@@ -124,6 +125,7 @@ func registerServiceFlags() {
 	pflag.String("service.addr", "localhost:8080", "gRPC listen address")
 	pflag.String("service.internal.token", "", "service token of the internal indexer API; prefer SERVICE_INTERNAL_TOKEN over the flag (empty disables the API)")
 	appconfig.RegisterGRPCConnFlags(pflag.CommandLine, "service.conn", true)
+	pflag.String("service.trusted_clients", "webitel-flow-manager-client", "comma separated client certificate names (CN or SAN) served as services")
 	pflag.Duration("relay.poll_interval", time.Second, "outbox relay poll interval")
 	pflag.Duration("relay.publish_timeout", 5*time.Second, "outbox relay publish confirmation timeout")
 	pflag.Duration("relay.retention", 72*time.Hour, "how long a relayed outbox row is kept")

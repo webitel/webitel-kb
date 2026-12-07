@@ -11,6 +11,7 @@ import (
 
 	"github.com/webitel/webitel-kb/api/kb"
 	"github.com/webitel/webitel-kb/internal/auth"
+	"github.com/webitel/webitel-kb/internal/auth/session/service_session"
 )
 
 // kbMethodPrefix is the full-method prefix of the KB API services. Methods under
@@ -19,6 +20,11 @@ const kbMethodPrefix = "/webitel.kb."
 
 // reg strips the proto package prefix from a service name (webitel.kb.Spaces -> Spaces).
 var reg = regexp.MustCompile(`^(.*\.)`)
+
+// serviceMethods are the methods open to a service caller.
+var serviceMethods = map[string]bool{
+	kb.Retrieval_SemanticSearch_FullMethodName: true,
+}
 
 // NewUnaryAuthInterceptor authenticates and authorizes unary RPCs.
 // The object class and required access mode are resolved from the generated
@@ -63,6 +69,13 @@ func NewUnaryAuthInterceptor(manager auth.Manager, guard InternalGuard) grpc.Una
 				"unauthorized",
 				errors.WithID("auth.interceptor.unauthorized"),
 				errors.WithCause(err),
+			)
+		}
+
+		if _, ok := session.(*service_session.ServiceSession); ok && !serviceMethods[info.FullMethod] {
+			return nil, errors.Forbidden(
+				"method is not open to services",
+				errors.WithID("auth.interceptor.service_method"),
 			)
 		}
 
