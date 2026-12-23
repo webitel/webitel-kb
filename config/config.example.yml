@@ -41,3 +41,8 @@ relay:
 
 health:
   addr: ""
+
+egress:
+  # Private addresses and host names a model endpoint may have, separated by
+  # spaces: "emb.internal:8080 10.0.5.0/24:8000-8099".
+  allow: ""

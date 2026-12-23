@@ -3,6 +3,8 @@ package embedding
 import (
 	"context"
 	"net/http"
+
+	"github.com/webitel/webitel-go-kit/infra/transport/httpclient"
 )
 
 // rerankRequest is the Cohere rerank request, also served by vLLM and
@@ -26,7 +28,7 @@ type rerankResult struct {
 
 // rerank scores the documents over the Cohere rerank contract at base.
 func rerank(
-	ctx context.Context, client *httpClient, base string, headers map[string]string, req RerankRequest,
+	ctx context.Context, client *httpclient.Client, base string, headers map[string]string, req RerankRequest,
 ) (RerankResult, error) {
 	if len(req.Documents) == 0 {
 		return RerankResult{Scores: make([]float64, 0)}, nil
@@ -45,7 +47,7 @@ func rerank(
 	}
 
 	var out rerankResponse
-	if err := client.doJSON(ctx, http.MethodPost, target, headers, body, &out); err != nil {
+	if err := doJSON(ctx, client, http.MethodPost, target, headers, body, &out); err != nil {
 		return RerankResult{}, err
 	}
 

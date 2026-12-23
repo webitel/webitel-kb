@@ -124,25 +124,25 @@ func TestRerankProviders(t *testing.T) {
 	}{
 		{
 			name:     "self-hosted at its endpoint",
-			provider: func(string) Provider { return NewEndpoint() },
+			provider: func(string) Provider { return NewEndpoint(testClient(t)) },
 			endpoint: func(base string) string { return base },
 			wantPath: "/rerank",
 		},
 		{
 			name:     "self-hosted endpoint with a version",
-			provider: func(string) Provider { return NewEndpoint() },
+			provider: func(string) Provider { return NewEndpoint(testClient(t)) },
 			endpoint: func(base string) string { return base + "/v1/" },
 			wantPath: "/v1/rerank",
 		},
 		{
 			name:     "self-hosted endpoint with the path on it",
-			provider: func(string) Provider { return NewEndpoint() },
+			provider: func(string) Provider { return NewEndpoint(testClient(t)) },
 			endpoint: func(base string) string { return base + "/v1/rerank/" },
 			wantPath: "/v1/rerank",
 		},
 		{
 			name:     "cohere at its default base",
-			provider: func(base string) Provider { return NewCohere(WithCohereBaseURL(base + "/v2")) },
+			provider: func(base string) Provider { return NewCohere(testClient(t), WithCohereBaseURL(base+"/v2")) },
 			endpoint: func(string) string { return "" },
 			apiKey:   "secret",
 			wantPath: "/v2/rerank",
@@ -150,7 +150,7 @@ func TestRerankProviders(t *testing.T) {
 		},
 		{
 			name:     "cohere ignores a registered endpoint",
-			provider: func(base string) Provider { return NewCohere(WithCohereBaseURL(base + "/v2")) },
+			provider: func(base string) Provider { return NewCohere(testClient(t), WithCohereBaseURL(base+"/v2")) },
 			endpoint: func(string) string { return "http://elsewhere.invalid" },
 			apiKey:   "secret",
 			wantPath: "/v2/rerank",
@@ -208,7 +208,7 @@ func TestRerankNoDocuments(t *testing.T) {
 
 	srv := rerankServer(t, &calls)
 
-	res, err := NewEndpoint().Rerank(context.Background(), RerankRequest{Endpoint: srv.URL, Query: "q"})
+	res, err := NewEndpoint(testClient(t)).Rerank(context.Background(), RerankRequest{Endpoint: srv.URL, Query: "q"})
 	if err != nil || len(res.Scores) != 0 {
 		t.Fatalf("scores = %v, err = %v", res.Scores, err)
 	}
@@ -260,7 +260,7 @@ func TestRerankErrors(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			_, err := NewCohere(WithCohereBaseURL(srv.URL)).Rerank(context.Background(), RerankRequest{
+			_, err := NewCohere(testClient(t), WithCohereBaseURL(srv.URL)).Rerank(context.Background(), RerankRequest{
 				ModelRef: "rerank-v3.5", APIKey: "k", Query: "q", Documents: []string{"a", "b"},
 			})
 			tt.check(t, err)

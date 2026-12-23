@@ -6,7 +6,7 @@ import (
 )
 
 func TestEndpointRequiresURL(t *testing.T) {
-	e := NewEndpoint()
+	e := NewEndpoint(testClient(t))
 	if _, err := e.Embed(context.Background(), EmbedRequest{Texts: []string{"x"}}); err == nil {
 		t.Error("expected error for missing endpoint url")
 	}

@@ -12,6 +12,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 
+	"github.com/webitel/webitel-go-kit/infra/transport/egress"
 	"github.com/webitel/webitel-go-kit/pkg/errors"
 
 	"github.com/webitel/webitel-kb/infra/crypto"
@@ -290,6 +291,10 @@ func (s *RetrievalService) providerFor(key string) (embedding.Provider, error) {
 
 // embedError tells a refused credential from an unavailable provider.
 func embedError(err error) error {
+	if stderrors.Is(err, egress.ErrDenied) {
+		return endpointDenied(err)
+	}
+
 	var apiErr *embedding.APIError
 	if stderrors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden) {
 		return errors.New(

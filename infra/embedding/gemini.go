@@ -6,6 +6,8 @@ import (
 	"math"
 	"net/http"
 	"strings"
+
+	"github.com/webitel/webitel-go-kit/infra/transport/httpclient"
 )
 
 const (
@@ -13,13 +15,15 @@ const (
 	// geminiNativeDim is the largest native dimension; below it Gemini does not
 	// unit-normalize the returned vectors, so we normalize them ourselves.
 	geminiNativeDim = 3072
+
+	geminiKeyHeader = "x-goog-api-key"
 )
 
 // Gemini is the Google AI (generativelanguage) embedding provider. It supports
 // embeddings only; Rerank returns ErrUnsupported.
 type Gemini struct {
 	baseURL string
-	client  *httpClient
+	client  *httpclient.Client
 }
 
 // GeminiOption configures a Gemini provider.
@@ -30,14 +34,9 @@ func WithGeminiBaseURL(url string) GeminiOption {
 	return func(g *Gemini) { g.baseURL = strings.TrimRight(url, "/") }
 }
 
-// WithGeminiHTTPClient overrides the underlying HTTP client.
-func WithGeminiHTTPClient(hc *http.Client) GeminiOption {
-	return func(g *Gemini) { g.client = newHTTPClient(0, hc) }
-}
-
-// NewGemini builds a Gemini provider with a default timeout and tracing.
-func NewGemini(opts ...GeminiOption) *Gemini {
-	g := &Gemini{baseURL: geminiDefaultBaseURL, client: newHTTPClient(defaultTimeout, nil)}
+// NewGemini builds a Gemini provider.
+func NewGemini(client *httpclient.Client, opts ...GeminiOption) *Gemini {
+	g := &Gemini{baseURL: geminiDefaultBaseURL, client: client}
 	for _, opt := range opts {
 		opt(g)
 	}
@@ -89,10 +88,10 @@ func (g *Gemini) Embed(ctx context.Context, req EmbedRequest) (EmbedResult, erro
 	}
 
 	url := fmt.Sprintf("%s/v1beta/%s:batchEmbedContents", g.baseURL, model)
-	headers := map[string]string{"x-goog-api-key": req.APIKey}
+	headers := map[string]string{geminiKeyHeader: req.APIKey}
 
 	var out geminiBatchResponse
-	if err := g.client.doJSON(ctx, http.MethodPost, url, headers, batch, &out); err != nil {
+	if err := doJSON(ctx, g.client, http.MethodPost, url, headers, batch, &out); err != nil {
 		return EmbedResult{}, err
 	}
 

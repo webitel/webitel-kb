@@ -4,35 +4,25 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
+
+	"github.com/webitel/webitel-go-kit/infra/transport/httpclient"
 )
 
 // azureRoute is the OpenAI embeddings route under the root of an Azure OpenAI
 // resource.
 const azureRoute = "openai/v1/embeddings"
 
+const azureKeyHeader = "api-key"
+
 // Azure calls an Azure OpenAI resource over its v1 API. Only embedding is
 // implemented.
 type Azure struct {
-	client *httpClient
-}
-
-// AzureOption configures an Azure provider.
-type AzureOption func(*Azure)
-
-// WithAzureHTTPClient overrides the underlying HTTP client.
-func WithAzureHTTPClient(hc *http.Client) AzureOption {
-	return func(a *Azure) { a.client = newHTTPClient(0, hc) }
+	client *httpclient.Client
 }
 
 // NewAzure builds an Azure provider.
-func NewAzure(opts ...AzureOption) *Azure {
-	a := &Azure{client: newHTTPClient(defaultTimeout, nil)}
-	for _, opt := range opts {
-		opt(a)
-	}
-
-	return a
+func NewAzure(client *httpclient.Client) *Azure {
+	return &Azure{client: client}
 }
 
 // Embed calls the resource at the registered endpoint; the model reference is
@@ -42,7 +32,7 @@ func (a *Azure) Embed(ctx context.Context, req EmbedRequest) (EmbedResult, error
 		return EmbedResult{}, errors.New("embedding: azure resource url is required")
 	}
 
-	headers := map[string]string{"api-key": req.APIKey}
+	headers := map[string]string{azureKeyHeader: req.APIKey}
 
 	return embed(ctx, a.client, req.Endpoint, azureRoute, headers, req, req.Dimensions)
 }

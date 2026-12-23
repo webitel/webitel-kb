@@ -42,7 +42,7 @@ func TestGeminiEmbed(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	g := NewGemini(WithGeminiBaseURL(srv.URL))
+	g := NewGemini(testClient(t), WithGeminiBaseURL(srv.URL))
 
 	res, err := g.Embed(context.Background(), EmbedRequest{
 		ModelRef:   "gemini-embedding-001",
@@ -92,7 +92,7 @@ func TestGeminiEmbedErrorStatus(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	g := NewGemini(WithGeminiBaseURL(srv.URL))
+	g := NewGemini(testClient(t), WithGeminiBaseURL(srv.URL))
 	_, err := g.Embed(context.Background(), EmbedRequest{ModelRef: "m", Texts: []string{"x"}})
 
 	var apiErr *APIError
@@ -102,7 +102,7 @@ func TestGeminiEmbedErrorStatus(t *testing.T) {
 }
 
 func TestGeminiRerankUnsupported(t *testing.T) {
-	g := NewGemini()
+	g := NewGemini(testClient(t))
 
 	_, err := g.Rerank(context.Background(), RerankRequest{})
 	if !errors.Is(err, ErrUnsupported) {
@@ -111,7 +111,7 @@ func TestGeminiRerankUnsupported(t *testing.T) {
 }
 
 func TestGeminiEmbedEmpty(t *testing.T) {
-	g := NewGemini()
+	g := NewGemini(testClient(t))
 
 	res, err := g.Embed(context.Background(), EmbedRequest{Texts: nil})
 	if err != nil || len(res.Vectors) != 0 {
@@ -165,7 +165,7 @@ func TestGeminiTask(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			if _, err := NewGemini(WithGeminiBaseURL(srv.URL)).Embed(context.Background(), EmbedRequest{
+			if _, err := NewGemini(testClient(t), WithGeminiBaseURL(srv.URL)).Embed(context.Background(), EmbedRequest{
 				ModelRef: tt.modelRef, APIKey: "k", Task: tt.task, Texts: []string{"x"},
 			}); err != nil {
 				t.Fatalf("Embed: %v", err)

@@ -9,6 +9,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 
+	"github.com/webitel/webitel-go-kit/infra/transport/egress"
 	"github.com/webitel/webitel-go-kit/pkg/errors"
 
 	"github.com/webitel/webitel-kb/infra/crypto"
@@ -501,10 +502,24 @@ func probeFailed(err error) error {
 		return unsupportedProvider(err)
 	}
 
+	if stderrors.Is(err, egress.ErrDenied) {
+		return endpointDenied(err)
+	}
+
 	return errors.New(
 		"model validation failed",
 		errors.WithCode(codes.FailedPrecondition),
 		errors.WithID("kb.model.validation_failed"),
+		errors.WithCause(err),
+	)
+}
+
+// endpointDenied reports a model address the installation does not allow; the
+// address stays in the cause.
+func endpointDenied(err error) error {
+	return errors.InvalidArgument(
+		"endpoint address is not allowed",
+		errors.WithID("kb.model.endpoint_denied"),
 		errors.WithCause(err),
 	)
 }

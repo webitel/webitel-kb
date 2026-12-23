@@ -6,7 +6,7 @@ import (
 )
 
 func TestRegistryForModel(t *testing.T) {
-	r := NewRegistry()
+	r := NewRegistry(testClient(t))
 
 	tests := []struct {
 		provider string
