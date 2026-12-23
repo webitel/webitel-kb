@@ -7,7 +7,7 @@ import (
 )
 
 func TestAzureRequiresItsResource(t *testing.T) {
-	_, err := NewAzure().Embed(context.Background(), EmbedRequest{
+	_, err := NewAzure(testClient(t)).Embed(context.Background(), EmbedRequest{
 		ModelRef: "text-embedding-3-small", APIKey: "k", Texts: []string{"a"},
 	})
 	if err == nil {
@@ -16,7 +16,7 @@ func TestAzureRequiresItsResource(t *testing.T) {
 }
 
 func TestAzureRerankUnsupported(t *testing.T) {
-	_, err := NewAzure().Rerank(context.Background(), RerankRequest{})
+	_, err := NewAzure(testClient(t)).Rerank(context.Background(), RerankRequest{})
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
 	}

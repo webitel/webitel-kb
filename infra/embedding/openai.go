@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/webitel/webitel-go-kit/infra/transport/httpclient"
 )
 
 const openAIDefaultBaseURL = "https://api.openai.com"
@@ -33,7 +35,7 @@ type embedData struct {
 // embed vectorizes the texts over the OpenAI embeddings contract at the route of
 // root. dimensions is sent only when non-zero.
 func embed(
-	ctx context.Context, client *httpClient, root, route string, headers map[string]string, req EmbedRequest,
+	ctx context.Context, client *httpclient.Client, root, route string, headers map[string]string, req EmbedRequest,
 	dimensions int,
 ) (EmbedResult, error) {
 	if len(req.Texts) == 0 {
@@ -48,7 +50,7 @@ func embed(
 	}
 
 	var out embedResponse
-	if err := client.doJSON(ctx, http.MethodPost, target, headers, body, &out); err != nil {
+	if err := doJSON(ctx, client, http.MethodPost, target, headers, body, &out); err != nil {
 		return EmbedResult{}, err
 	}
 
@@ -68,7 +70,7 @@ func embed(
 // OpenAI calls the OpenAI API. Only embedding is implemented.
 type OpenAI struct {
 	baseURL string
-	client  *httpClient
+	client  *httpclient.Client
 }
 
 // OpenAIOption configures an OpenAI provider.
@@ -79,14 +81,9 @@ func WithOpenAIBaseURL(url string) OpenAIOption {
 	return func(o *OpenAI) { o.baseURL = strings.TrimRight(url, "/") }
 }
 
-// WithOpenAIHTTPClient overrides the underlying HTTP client.
-func WithOpenAIHTTPClient(hc *http.Client) OpenAIOption {
-	return func(o *OpenAI) { o.client = newHTTPClient(0, hc) }
-}
-
 // NewOpenAI builds an OpenAI provider.
-func NewOpenAI(opts ...OpenAIOption) *OpenAI {
-	o := &OpenAI{baseURL: openAIDefaultBaseURL, client: newHTTPClient(defaultTimeout, nil)}
+func NewOpenAI(client *httpclient.Client, opts ...OpenAIOption) *OpenAI {
+	o := &OpenAI{baseURL: openAIDefaultBaseURL, client: client}
 	for _, opt := range opts {
 		opt(o)
 	}

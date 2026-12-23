@@ -4,7 +4,9 @@ import (
 	"go.uber.org/fx"
 
 	"github.com/webitel/webitel-go-kit/infra/discovery"
+	"github.com/webitel/webitel-go-kit/infra/health"
 	healthfx "github.com/webitel/webitel-go-kit/infra/health/fx"
+	otelhealth "github.com/webitel/webitel-go-kit/infra/otel/instrumentation/health"
 
 	"github.com/webitel/webitel-kb/config"
 	"github.com/webitel/webitel-kb/infra/crypto"
@@ -22,6 +24,7 @@ func NewApp(cfg *config.Config) *fx.App {
 		fx.Provide(
 			func() *config.Config { return cfg },
 			ProvideLogger,
+			ProvideKitLogger,
 			ProvideSD,
 			ProvideAuthManager,
 			ProvideEncryptor,
@@ -30,9 +33,8 @@ func NewApp(cfg *config.Config) *fx.App {
 		),
 		fx.Invoke(func(discovery.DiscoveryProvider) error { return nil }),
 		fx.Invoke(func(crypto.Encryptor) {}),
-		fx.Invoke(registerHealthMetrics),
 
-		healthfx.Module(healthfx.Config{HTTPAddr: cfg.Health.Addr}),
+		healthfx.Module(healthfx.Config{HTTPAddr: cfg.Health.Addr}, health.WithTransport(otelhealth.NewTransport())),
 		pubsub.Module,
 		tls.Module,
 		postgres.Module,

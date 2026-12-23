@@ -172,7 +172,7 @@ func TestProviderCallsAreRecorded(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			reader := sdkmetric.NewManualReader()
-			r := NewRegistry(WithMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))))
+			r := NewRegistry(testClient(t), WithMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))))
 			stub := stubProvider{tt.err}
 			r.gemini, r.cohere, r.openai, r.azure, r.endpoint = stub, stub, stub, stub, stub
 

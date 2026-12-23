@@ -3,30 +3,18 @@ package embedding
 import (
 	"context"
 	"errors"
-	"net/http"
+
+	"github.com/webitel/webitel-go-kit/infra/transport/httpclient"
 )
 
 // Endpoint calls a self-hosted embedding/reranker service.
 type Endpoint struct {
-	client *httpClient
-}
-
-// EndpointOption configures an Endpoint provider.
-type EndpointOption func(*Endpoint)
-
-// WithEndpointHTTPClient overrides the underlying HTTP client.
-func WithEndpointHTTPClient(hc *http.Client) EndpointOption {
-	return func(e *Endpoint) { e.client = newHTTPClient(0, hc) }
+	client *httpclient.Client
 }
 
 // NewEndpoint builds a self-hosted endpoint provider.
-func NewEndpoint(opts ...EndpointOption) *Endpoint {
-	e := &Endpoint{client: newHTTPClient(defaultTimeout, nil)}
-	for _, opt := range opts {
-		opt(e)
-	}
-
-	return e
+func NewEndpoint(client *httpclient.Client) *Endpoint {
+	return &Endpoint{client: client}
 }
 
 // Embed speaks the OpenAI embeddings contract. Self-hosted servers take the

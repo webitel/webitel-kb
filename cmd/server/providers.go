@@ -20,8 +20,10 @@ import (
 	"github.com/webitel/webitel-go-kit/infra/discovery"
 	"github.com/webitel/webitel-go-kit/infra/discovery/consul"
 	"github.com/webitel/webitel-go-kit/infra/health"
-	otelhealth "github.com/webitel/webitel-go-kit/infra/otel/instrumentation/health"
 	otelsdk "github.com/webitel/webitel-go-kit/infra/otel/sdk"
+	"github.com/webitel/webitel-go-kit/infra/transport/egress"
+	"github.com/webitel/webitel-go-kit/infra/transport/httpclient"
+	"github.com/webitel/webitel-go-kit/pkg/logging"
 
 	"github.com/webitel/webitel-kb/config"
 	"github.com/webitel/webitel-kb/infra/crypto"
@@ -135,6 +137,16 @@ func ProvideLogger(cfg *config.Config, lc fx.Lifecycle) (*slog.Logger, error) {
 	return logger, nil
 }
 
+// ProvideKitLogger is the logger of the go-kit clients. logging.New writes to
+// the OpenTelemetry provider only, without it the records would be dropped.
+func ProvideKitLogger(cfg *config.Config) *logging.Logger {
+	if cfg.Log.Otel {
+		return logging.New()
+	}
+
+	return logging.Bootstrap()
+}
+
 func parseLevel(lvl string) slog.Level {
 	switch lvl {
 	case "debug":
@@ -219,8 +231,18 @@ func ProvideEncryptor() (crypto.Encryptor, error) {
 
 // ProvideEmbeddingRegistry exposes the embedding/reranker provider clients the
 // model registry validates against.
-func ProvideEmbeddingRegistry() *embedding.Registry {
-	return embedding.NewRegistry()
+func ProvideEmbeddingRegistry(cfg *config.Config) (*embedding.Registry, error) {
+	allow, err := egress.ParseAllow(cfg.Egress.Allow)
+	if err != nil {
+		return nil, fmt.Errorf("egress.allow: %w", err)
+	}
+
+	client, err := embedding.NewHTTPClient(egress.Policy{Allow: allow}, httpclient.FromEnvironment())
+	if err != nil {
+		return nil, err
+	}
+
+	return embedding.NewRegistry(client), nil
 }
 
 // ProvideAuthManager connects to the webitel-go auth service through Consul
@@ -246,8 +268,8 @@ func ProvideAuthManager(cfg *config.Config, lc fx.Lifecycle) (auth.Manager, erro
 
 // ProvideStorageFiles connects to the Storage service through service
 // discovery; article attachments live there.
-func ProvideStorageFiles(dp discovery.DiscoveryProvider, lc fx.Lifecycle) (storage.Files, error) {
-	client, err := storage.New(dp)
+func ProvideStorageFiles(dp discovery.DiscoveryProvider, log *logging.Logger, lc fx.Lifecycle) (storage.Files, error) {
+	client, err := storage.New(dp, log)
 	if err != nil {
 		return nil, err
 	}
@@ -308,20 +330,4 @@ func ProvideSD(
 	})
 
 	return provider, nil
-}
-
-// registerHealthMetrics exports the health verdict and every check as metrics.
-func registerHealthMetrics(h *health.Registry, lc fx.Lifecycle) error {
-	reg, err := otelhealth.Start(h)
-	if err != nil {
-		return err
-	}
-
-	lc.Append(fx.Hook{
-		OnStop: func(context.Context) error {
-			return reg.Unregister()
-		},
-	})
-
-	return nil
 }

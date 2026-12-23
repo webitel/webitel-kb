@@ -5,20 +5,17 @@ package storage
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	"github.com/webitel/webitel-go-kit/infra/discovery"
-	rpc "github.com/webitel/webitel-go-kit/infra/transport/gRPC"
-	resolver "github.com/webitel/webitel-go-kit/infra/transport/gRPC/resolver/discovery"
+	"github.com/webitel/webitel-go-kit/infra/transport/grpcclient"
 	"github.com/webitel/webitel-go-kit/pkg/errors"
+	"github.com/webitel/webitel-go-kit/pkg/logging"
 
 	storagepb "github.com/webitel/webitel-kb/api/storage"
 )
@@ -66,48 +63,25 @@ type Files interface {
 	Remove(ctx context.Context, ids []int64) error
 }
 
-// caller runs one call on a pooled connection; the pooled client of the
-// transport package is the production implementation.
-type caller interface {
-	Execute(ctx context.Context, fn func(storagepb.FileServiceClient) error) error
-	Close() error
-}
-
 // Client calls the Storage file service through service discovery.
 type Client struct {
-	rpc caller
+	api  storagepb.FileServiceClient
+	conn io.Closer
 }
 
 var _ Files = (*Client)(nil)
 
-// New dials Storage through the discovery provider, with a connection pool and
-// retries of the transient codes.
-func New(dp discovery.DiscoveryProvider) (*Client, error) {
-	factory := func(conn *grpc.ClientConn) storagepb.FileServiceClient {
-		return storagepb.NewFileServiceClient(conn)
-	}
-
-	client, err := rpc.NewClient(
-		context.Background(),
-		factory,
-		rpc.WithTarget(fmt.Sprintf("discovery:///%s", ServiceName)),
-		rpc.WithDialOptions(
-			grpc.WithTransportCredentials(insecure.NewCredentials()),
-			grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
-			grpc.WithResolvers(resolver.NewBuilder(dp, resolver.WithInsecure(true))),
-		),
-		rpc.WithRetry(rpc.DefaultRetryConfig()),
-		rpc.WithKeepalive(keepalive.ClientParameters{
-			Time:                10 * time.Minute,
-			Timeout:             20 * time.Second,
-			PermitWithoutStream: false,
-		}),
+// New dials Storage through the discovery provider.
+func New(dp discovery.DiscoveryProvider, log *logging.Logger) (*Client, error) {
+	conn, err := grpcclient.Dial("discovery:///"+ServiceName, grpcclient.Config{},
+		grpcclient.WithDiscovery(dp),
+		grpcclient.WithLogger(log),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("storage: client: %w", err)
 	}
 
-	return &Client{rpc: client}, nil
+	return &Client{api: storagepb.NewFileServiceClient(conn), conn: conn}, nil
 }
 
 // Describe reads the metadata and signs the link in one round trip.
@@ -115,21 +89,13 @@ func (c *Client) Describe(ctx context.Context, domainID, fileID int64) (*File, e
 	ctx, cancel := c.call(ctx)
 	defer cancel()
 
-	var resp *storagepb.GenerateFileLinkResponse
-
-	err := c.rpc.Execute(ctx, func(api storagepb.FileServiceClient) error {
-		var err error
-
-		resp, err = api.GenerateFileLink(ctx, &storagepb.GenerateFileLinkRequest{
-			DomainId: domainID,
-			FileId:   fileID,
-			Source:   sourceFile,
-			Action:   actionDownload,
-			Metadata: true,
-			Query:    map[string]string{requireChannel: channelKnowledgebase},
-		})
-
-		return err
+	resp, err := c.api.GenerateFileLink(ctx, &storagepb.GenerateFileLinkRequest{
+		DomainId: domainID,
+		FileId:   fileID,
+		Source:   sourceFile,
+		Action:   actionDownload,
+		Metadata: true,
+		Query:    map[string]string{requireChannel: channelKnowledgebase},
 	})
 	if err != nil {
 		return nil, wrap(err, "storage.client.describe_file")
@@ -172,15 +138,7 @@ func (c *Client) Links(ctx context.Context, domainID int64, ids []int64) (map[in
 	ctx, cancel := c.call(ctx)
 	defer cancel()
 
-	var resp *storagepb.BulkGenerateFileLinkResponse
-
-	err := c.rpc.Execute(ctx, func(api storagepb.FileServiceClient) error {
-		var err error
-
-		resp, err = api.BulkGenerateFileLink(ctx, &storagepb.BulkGenerateFileLinkRequest{Files: files})
-
-		return err
-	})
+	resp, err := c.api.BulkGenerateFileLink(ctx, &storagepb.BulkGenerateFileLinkRequest{Files: files})
 	if err != nil {
 		return nil, wrap(err, "storage.client.sign_links")
 	}
@@ -215,11 +173,7 @@ func (c *Client) Remove(ctx context.Context, ids []int64) error {
 	ctx, cancel := c.call(ctx)
 	defer cancel()
 
-	err := c.rpc.Execute(ctx, func(api storagepb.FileServiceClient) error {
-		_, err := api.DeleteFiles(ctx, &storagepb.DeleteFilesRequest{Id: ids})
-
-		return err
-	})
+	_, err := c.api.DeleteFiles(ctx, &storagepb.DeleteFilesRequest{Id: ids})
 	if err != nil {
 		return wrap(err, "storage.client.delete_files")
 	}
@@ -248,13 +202,9 @@ func wrap(err error, id string) error {
 	return errors.New("storage request failed", wrappers...)
 }
 
-// Close shuts the connection pool down.
+// Close closes the connection.
 func (c *Client) Close() error {
-	if c.rpc == nil {
-		return nil
-	}
-
-	return c.rpc.Close()
+	return c.conn.Close()
 }
 
 // joinURL appends the signed path to the public base of Storage.

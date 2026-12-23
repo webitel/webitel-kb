@@ -22,7 +22,7 @@ func TestE5MarksTheTask(t *testing.T) {
 
 			srv := embedServer(t, &calls)
 
-			e5, err := NewRegistry().ForModel(ProviderE5)
+			e5, err := NewRegistry(testClient(t)).ForModel(ProviderE5)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -53,7 +53,7 @@ func TestOtherSelfHostedModelsKeepTheText(t *testing.T) {
 
 			srv := embedServer(t, &calls)
 
-			p, err := NewRegistry().ForModel(provider)
+			p, err := NewRegistry(testClient(t)).ForModel(provider)
 			if err != nil {
 				t.Fatal(err)
 			}
