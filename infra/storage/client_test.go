@@ -59,24 +59,8 @@ func (f *fakeFileAPI) DeleteFiles(
 	return &storagepb.DeleteFilesResponse{}, f.err
 }
 
-// directCaller runs the call on the fake instead of a pooled connection.
-type directCaller struct {
-	api    storagepb.FileServiceClient
-	closed bool
-}
-
-func (c *directCaller) Execute(_ context.Context, fn func(storagepb.FileServiceClient) error) error {
-	return fn(c.api)
-}
-
-func (c *directCaller) Close() error {
-	c.closed = true
-
-	return nil
-}
-
 func clientWith(api *fakeFileAPI) *Client {
-	return &Client{rpc: &directCaller{api: api}}
+	return &Client{api: api}
 }
 
 func TestLinksSignsEveryFileOfTheDomain(t *testing.T) {

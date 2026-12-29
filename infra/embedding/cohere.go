@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/webitel/webitel-go-kit/infra/transport/httpclient"
 )
 
 const cohereDefaultBaseURL = "https://api.cohere.com/v2"
@@ -12,7 +14,7 @@ const cohereDefaultBaseURL = "https://api.cohere.com/v2"
 // Cohere calls the Cohere API.
 type Cohere struct {
 	baseURL string
-	client  *httpClient
+	client  *httpclient.Client
 }
 
 // CohereOption configures a Cohere provider.
@@ -23,14 +25,9 @@ func WithCohereBaseURL(url string) CohereOption {
 	return func(c *Cohere) { c.baseURL = strings.TrimRight(url, "/") }
 }
 
-// WithCohereHTTPClient overrides the underlying HTTP client.
-func WithCohereHTTPClient(hc *http.Client) CohereOption {
-	return func(c *Cohere) { c.client = newHTTPClient(0, hc) }
-}
-
 // NewCohere builds a Cohere provider.
-func NewCohere(opts ...CohereOption) *Cohere {
-	c := &Cohere{baseURL: cohereDefaultBaseURL, client: newHTTPClient(defaultTimeout, nil)}
+func NewCohere(client *httpclient.Client, opts ...CohereOption) *Cohere {
+	c := &Cohere{baseURL: cohereDefaultBaseURL, client: client}
 	for _, opt := range opts {
 		opt(c)
 	}
@@ -73,7 +70,7 @@ func (c *Cohere) Embed(ctx context.Context, req EmbedRequest) (EmbedResult, erro
 	headers := map[string]string{"Authorization": "Bearer " + req.APIKey}
 
 	var out cohereEmbedResponse
-	if err := c.client.doJSON(ctx, http.MethodPost, c.baseURL+"/embed", headers, body, &out); err != nil {
+	if err := doJSON(ctx, c.client, http.MethodPost, c.baseURL+"/embed", headers, body, &out); err != nil {
 		return EmbedResult{}, err
 	}
 

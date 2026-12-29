@@ -54,7 +54,7 @@ func TestCohereEmbed(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			res, err := NewCohere(WithCohereBaseURL(srv.URL)).Embed(context.Background(), EmbedRequest{
+			res, err := NewCohere(testClient(t), WithCohereBaseURL(srv.URL)).Embed(context.Background(), EmbedRequest{
 				ModelRef:   tt.modelRef,
 				APIKey:     "secret",
 				Endpoint:   "http://elsewhere.invalid",
@@ -103,7 +103,7 @@ func TestCohereEmbedErrors(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			_, err := NewCohere(WithCohereBaseURL(srv.URL)).Embed(context.Background(), EmbedRequest{
+			_, err := NewCohere(testClient(t), WithCohereBaseURL(srv.URL)).Embed(context.Background(), EmbedRequest{
 				ModelRef: "embed-v4.0", APIKey: "k", Dimensions: 1024, Texts: []string{"a", "b"},
 			})
 			if err == nil {
@@ -119,7 +119,7 @@ func TestCohereEmbedErrors(t *testing.T) {
 }
 
 func TestCohereEmbedNoTexts(t *testing.T) {
-	res, err := NewCohere(WithCohereBaseURL("http://unreachable.invalid")).Embed(context.Background(), EmbedRequest{})
+	res, err := NewCohere(testClient(t), WithCohereBaseURL("http://unreachable.invalid")).Embed(context.Background(), EmbedRequest{})
 	if err != nil || len(res.Vectors) != 0 {
 		t.Fatalf("vectors = %v, err = %v", res.Vectors, err)
 	}

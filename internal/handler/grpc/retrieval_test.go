@@ -100,7 +100,7 @@ func retrievalServerWithFake() (*RetrievalServer, *retrievalStoreFake) {
 	fake := &retrievalStoreFake{}
 	svc := service.NewRetrievalService(
 		&retrievalUoWFake{retrieval: fake, spaces: []*model.SpaceEmbedding{{SpaceID: 3}}},
-		sealer{}, embedding.NewRegistry(), slog.New(slog.DiscardHandler),
+		sealer{}, embedding.NewRegistry(nil), slog.New(slog.DiscardHandler),
 	)
 
 	return NewRetrievalServer(svc), fake
@@ -242,7 +242,7 @@ func TestResolvePassesTheTeam(t *testing.T) {
 			fake := &retrievalStoreFake{items: []*model.ArticleSummary{{ID: 3}}}
 			server := NewRetrievalServer(service.NewRetrievalService(
 				&retrievalUoWFake{retrieval: fake, teamSpaces: []int64{9}},
-				sealer{}, embedding.NewRegistry(), slog.New(slog.DiscardHandler),
+				sealer{}, embedding.NewRegistry(nil), slog.New(slog.DiscardHandler),
 			))
 
 			res, err := server.Resolve(retrievalContext(), &kb.ResolveRequest{Ids: []int64{3}, SpaceIds: tt.spaceIDs, TeamId: tt.teamID})

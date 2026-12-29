@@ -21,6 +21,7 @@ type Config struct {
 	Pubsub   appconfig.Pubsub   `mapstructure:"pubsub"`
 	Relay    RelayConfig        `mapstructure:"relay"`
 	Health   HealthConfig       `mapstructure:"health"`
+	Egress   EgressConfig       `mapstructure:"egress"`
 }
 
 type ServiceConfig struct {
@@ -52,6 +53,12 @@ type RelayConfig struct {
 type HealthConfig struct {
 	// Addr of the /livez /readyz /healthz server. Empty disables it.
 	Addr string `mapstructure:"addr"`
+}
+
+// EgressConfig opens internal addresses for the endpoints of the models.
+type EgressConfig struct {
+	// Allow lists addr[:ports] entries separated by spaces.
+	Allow string `mapstructure:"allow"`
 }
 
 // LoadServerConfig loads the full configuration required by the gRPC server.
@@ -132,6 +139,7 @@ func registerServiceFlags() {
 	pflag.Duration("relay.cleanup_interval", 24*time.Hour, "how often relayed outbox rows are removed")
 	pflag.Int("relay.cleanup_batch", 5000, "how many outbox rows one cleanup statement removes")
 	pflag.String("health.addr", "", "listen address of the health probes (empty disables them)")
+	pflag.String("egress.allow", "", "private addresses and host names a model endpoint may have: addr[:ports], separated by spaces")
 }
 
 func (c *Config) validate() error {

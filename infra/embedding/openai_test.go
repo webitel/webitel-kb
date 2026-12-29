@@ -55,19 +55,19 @@ func TestEmbedProviders(t *testing.T) {
 	}{
 		{
 			name:     "self-hosted at its root",
-			provider: func(string) Provider { return NewEndpoint() },
+			provider: func(string) Provider { return NewEndpoint(testClient(t)) },
 			endpoint: func(base string) string { return base },
 			wantPath: "/v1/embeddings",
 		},
 		{
 			name:     "self-hosted registered with the route",
-			provider: func(string) Provider { return NewEndpoint() },
+			provider: func(string) Provider { return NewEndpoint(testClient(t)) },
 			endpoint: func(base string) string { return base + "/v1/embeddings" },
 			wantPath: "/v1/embeddings",
 		},
 		{
 			name:     "openai at its base, with the key and the size",
-			provider: func(base string) Provider { return NewOpenAI(WithOpenAIBaseURL(base)) },
+			provider: func(base string) Provider { return NewOpenAI(testClient(t), WithOpenAIBaseURL(base)) },
 			endpoint: func(string) string { return "" },
 			apiKey:   "secret",
 			wantPath: "/v1/embeddings",
@@ -76,7 +76,7 @@ func TestEmbedProviders(t *testing.T) {
 		},
 		{
 			name:     "openai ignores a registered endpoint",
-			provider: func(base string) Provider { return NewOpenAI(WithOpenAIBaseURL(base)) },
+			provider: func(base string) Provider { return NewOpenAI(testClient(t), WithOpenAIBaseURL(base)) },
 			endpoint: func(string) string { return "http://elsewhere.invalid" },
 			apiKey:   "secret",
 			wantPath: "/v1/embeddings",
@@ -85,7 +85,7 @@ func TestEmbedProviders(t *testing.T) {
 		},
 		{
 			name:     "azure at the root of its resource",
-			provider: func(string) Provider { return NewAzure() },
+			provider: func(string) Provider { return NewAzure(testClient(t)) },
 			endpoint: func(base string) string { return base },
 			apiKey:   "secret",
 			wantPath: "/openai/v1/embeddings",
@@ -94,7 +94,7 @@ func TestEmbedProviders(t *testing.T) {
 		},
 		{
 			name:     "azure registered with the v1 base",
-			provider: func(string) Provider { return NewAzure() },
+			provider: func(string) Provider { return NewAzure(testClient(t)) },
 			endpoint: func(base string) string { return base + "/openai/v1/" },
 			apiKey:   "secret",
 			wantPath: "/openai/v1/embeddings",
@@ -148,7 +148,7 @@ func TestEmbedNoTexts(t *testing.T) {
 
 	srv := embedServer(t, &calls)
 
-	res, err := NewEndpoint().Embed(context.Background(), EmbedRequest{Endpoint: srv.URL})
+	res, err := NewEndpoint(testClient(t)).Embed(context.Background(), EmbedRequest{Endpoint: srv.URL})
 	if err != nil || len(res.Vectors) != 0 || len(calls) != 0 {
 		t.Fatalf("vectors = %v, err = %v, calls = %d", res.Vectors, err, len(calls))
 	}
@@ -176,7 +176,7 @@ func TestEmbedErrors(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			_, err := NewOpenAI(WithOpenAIBaseURL(srv.URL)).Embed(context.Background(), EmbedRequest{
+			_, err := NewOpenAI(testClient(t), WithOpenAIBaseURL(srv.URL)).Embed(context.Background(), EmbedRequest{
 				ModelRef: "text-embedding-3-small", APIKey: "k", Texts: []string{"a", "b"},
 			})
 			if err == nil {
@@ -200,7 +200,7 @@ func TestEmbedAsksForNoSizeWithoutOne(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if _, err := NewOpenAI(WithOpenAIBaseURL(srv.URL)).Embed(context.Background(), EmbedRequest{
+	if _, err := NewOpenAI(testClient(t), WithOpenAIBaseURL(srv.URL)).Embed(context.Background(), EmbedRequest{
 		ModelRef: "text-embedding-3-small", APIKey: "k", Texts: []string{"a"},
 	}); err != nil {
 		t.Fatalf("Embed: %v", err)
@@ -212,7 +212,7 @@ func TestEmbedAsksForNoSizeWithoutOne(t *testing.T) {
 }
 
 func TestOpenAIRerankUnsupported(t *testing.T) {
-	_, err := NewOpenAI().Rerank(context.Background(), RerankRequest{})
+	_, err := NewOpenAI(testClient(t)).Rerank(context.Background(), RerankRequest{})
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
 	}

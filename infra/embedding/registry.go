@@ -2,10 +2,11 @@ package embedding
 
 import (
 	"fmt"
-	"net/http"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/webitel/webitel-go-kit/infra/transport/httpclient"
 )
 
 // Provider keys.
@@ -35,16 +36,10 @@ type Registry struct {
 type RegistryOption func(*registryConfig)
 
 type registryConfig struct {
-	httpClient    *http.Client
 	geminiBaseURL string
 	cohereBaseURL string
 	openAIBaseURL string
 	meterProvider metric.MeterProvider
-}
-
-// WithHTTPClient sets the HTTP client used by all providers (e.g. in tests).
-func WithHTTPClient(hc *http.Client) RegistryOption {
-	return func(c *registryConfig) { c.httpClient = hc }
 }
 
 // WithGeminiBaseURLOption overrides the Gemini base URL (used in tests).
@@ -69,56 +64,34 @@ func WithMeterProvider(mp metric.MeterProvider) RegistryOption {
 }
 
 // NewRegistry builds the provider registry.
-func NewRegistry(opts ...RegistryOption) *Registry {
+func NewRegistry(client *httpclient.Client, opts ...RegistryOption) *Registry {
 	cfg := registryConfig{meterProvider: otel.GetMeterProvider()}
 	for _, opt := range opts {
 		opt(&cfg)
 	}
 
-	geminiOpts := make([]GeminiOption, 0, 2)
-	if cfg.httpClient != nil {
-		geminiOpts = append(geminiOpts, WithGeminiHTTPClient(cfg.httpClient))
-	}
-
+	geminiOpts := make([]GeminiOption, 0, 1)
 	if cfg.geminiBaseURL != "" {
 		geminiOpts = append(geminiOpts, WithGeminiBaseURL(cfg.geminiBaseURL))
 	}
 
-	cohereOpts := make([]CohereOption, 0, 2)
-	if cfg.httpClient != nil {
-		cohereOpts = append(cohereOpts, WithCohereHTTPClient(cfg.httpClient))
-	}
-
+	cohereOpts := make([]CohereOption, 0, 1)
 	if cfg.cohereBaseURL != "" {
 		cohereOpts = append(cohereOpts, WithCohereBaseURL(cfg.cohereBaseURL))
 	}
 
-	openAIOpts := make([]OpenAIOption, 0, 2)
-	if cfg.httpClient != nil {
-		openAIOpts = append(openAIOpts, WithOpenAIHTTPClient(cfg.httpClient))
-	}
-
+	openAIOpts := make([]OpenAIOption, 0, 1)
 	if cfg.openAIBaseURL != "" {
 		openAIOpts = append(openAIOpts, WithOpenAIBaseURL(cfg.openAIBaseURL))
 	}
 
-	azureOpts := make([]AzureOption, 0, 1)
-	if cfg.httpClient != nil {
-		azureOpts = append(azureOpts, WithAzureHTTPClient(cfg.httpClient))
-	}
-
-	endpointOpts := make([]EndpointOption, 0, 1)
-	if cfg.httpClient != nil {
-		endpointOpts = append(endpointOpts, WithEndpointHTTPClient(cfg.httpClient))
-	}
-
-	endpoint := NewEndpoint(endpointOpts...)
+	endpoint := NewEndpoint(client)
 
 	return &Registry{
-		gemini:   NewGemini(geminiOpts...),
-		cohere:   NewCohere(cohereOpts...),
-		openai:   NewOpenAI(openAIOpts...),
-		azure:    NewAzure(azureOpts...),
+		gemini:   NewGemini(client, geminiOpts...),
+		cohere:   NewCohere(client, cohereOpts...),
+		openai:   NewOpenAI(client, openAIOpts...),
+		azure:    NewAzure(client),
 		endpoint: endpoint,
 		e5:       prefixed{Provider: endpoint, query: "query: ", document: "passage: "},
 		metrics:  newClientMetrics(cfg.meterProvider),

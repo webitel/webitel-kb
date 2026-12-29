@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 
+	"github.com/webitel/webitel-go-kit/infra/transport/egress"
 	"github.com/webitel/webitel-go-kit/pkg/errors"
 
 	"github.com/webitel/webitel-kb/infra/embedding"
@@ -1134,6 +1135,26 @@ func TestValidateProviderCallFails(t *testing.T) {
 
 	if models.markCalls != 0 {
 		t.Fatal("a failed probe must not stamp the model as validated")
+	}
+}
+
+func TestValidateEndpointDenied(t *testing.T) {
+	models := &fakeModelStore{located: registeredModel(), config: []byte("enc:key123")}
+	provider := &fakeProvider{embedErr: fmt.Errorf("embedding: request failed: %w: 10.0.0.1", egress.ErrDenied)}
+	svc := newModelService(models, fakeSealer{}, &fakeResolver{provider: provider})
+
+	_, err := svc.Validate(context.Background(), &stubWriteOpts{auth: stubAuther{domainID: 1}, id: 5})
+
+	if err == nil || errors.ID(err) != "kb.model.endpoint_denied" || errors.Code(err) != codes.InvalidArgument {
+		t.Fatalf("Validate error = %v, want an endpoint-denied invalid argument", err)
+	}
+
+	if strings.Contains(err.Error(), "10.0.0.1") {
+		t.Fatalf("Validate error = %q, want no address in it", err.Error())
+	}
+
+	if models.markCalls != 0 {
+		t.Fatal("a denied endpoint must not validate")
 	}
 }
 

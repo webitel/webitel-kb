@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"reflect"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 
+	"github.com/webitel/webitel-go-kit/infra/transport/egress"
 	"github.com/webitel/webitel-go-kit/pkg/errors"
 
 	"github.com/webitel/webitel-kb/infra/embedding"
@@ -221,6 +223,12 @@ func TestSemanticSearchRefusals(t *testing.T) {
 			spaces:   cloud(),
 			embedErr: &embedding.APIError{StatusCode: 503},
 			wantCode: codes.Unavailable, wantID: "kb.retrieval.embedding_unavailable",
+		},
+		{
+			name:     "a denied address",
+			spaces:   cloud(),
+			embedErr: fmt.Errorf("embedding: request failed: %w: 10.0.0.1", egress.ErrDenied),
+			wantCode: codes.InvalidArgument, wantID: "kb.model.endpoint_denied",
 		},
 	}
 
